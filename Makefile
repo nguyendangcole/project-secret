@@ -11,7 +11,7 @@
 PYTHON ?= python3
 PIP ?= $(PYTHON) -m pip
 
-.PHONY: install test test-verbose scenario-coroutine app-distributed app-synchronous run-apps clean help
+.PHONY: install test test-verbose scenario-coroutine app-distributed app-synchronous run-apps clean help station
 
 # Default target
 help:
@@ -24,6 +24,8 @@ help:
 	@echo "  app-distributed    - Run distributed sequential dispatcher app"
 	@echo "  app-synchronous    - Run simple synchronous app (no asyncio)"
 	@echo "  run-apps           - Run a specific app (EXAMPLE=module_name)"
+	@echo "  station            - Run the queueing station on the six reference models"
+	@echo "  test               - Run the queueing station tests"
 	@echo "  clean              - Clean build artifacts"
 
 
@@ -55,6 +57,11 @@ run-apps:
 	@echo "Running example: $(EXAMPLE)..."
 	$(PYTHON) -m $(EXAMPLE)
 
+station:
+	$(PYTHON) -m scenarios.queue_station
+
+test:
+	$(PYTHON) -m scenarios.test_queue_station
 
 # Clean build artifacts
 clean:
