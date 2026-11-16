@@ -58,16 +58,16 @@ Two kinds of runs:
 In WSL (Ubuntu), from the repo folder:
 
 ```
-make station                                              # six models, lambda 3.5, mu 5
+make station                                
 make station ARGS="--servers 2 --capacity 10 --rate 4.5 --mu 5"
 make station ARGS="--help"
-make test                                                 # 20/20 passed
-make clean                                                # remove __pycache__
+make test                                                
+make clean                                                
 ```
 
 Options for `ARGS`: `--servers` (number or `inf`), `--capacity`, `--rate`, `--mu`, `--time`, `--seed`, `--warmup`, `--trace`.
 
-Without make (Windows): `python -m scenarios.queue_station [options]` and `python -m scenarios.test_queue_station`. Use `python`, not `python3`.
+Without make (Windows): `python -m scenarios.queue_station [options]` and `python -m scenarios.test_queue_station`. 
 
 ## Files
 
@@ -77,24 +77,3 @@ Without make (Windows): `python -m scenarios.queue_station [options]` and `pytho
 | `analytic.py` | Formulas for the six models (report Appendix A) |
 | `priority_event_loop.py` | Event loop: departure before arrival at the same time |
 | `test_queue_station.py` | V1-V10, conservation, Little's law, Table 5.1, formulas |
-
-## Use it
-
-Experiments:
-```python
-from scenarios.analytic import theory
-from scenarios.queue_station import run_station, StationConfig
-
-station = run_station(3.5, StationConfig(servers=2, capacity=10, service_rate=5.0), seed=101, end_time=1000.0)
-m = station.metrics(1000.0)
-t = theory(3.5, 5.0, 2, 10)
-print(m.response, t.response)
-```
-- Seeds 101 to 110; see `test_table_5_1_inside_confidence_interval` for the 95% CI.
-- `theory()` returns `None` when an unlimited queue is unstable (lambda >= c * mu).
-- Near saturation (rho around 0.9) 1000 s is too short; run longer.
-
-Network: see `test_v8` and `test_v10`.
-- `create_event_loop(T)`, then give station A `next_id=<id of B>`.
-- `job.created` is the arrival time into the system, for end-to-end time.
-- Timeouts: use an event in simulation time, not `wait_for(timeout=...)` (that one counts real seconds). Add the new event type to `EVENT_PRIORITY`.
