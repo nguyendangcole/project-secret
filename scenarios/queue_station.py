@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import argparse
 import logging
 import random
-import sys
 from collections import deque
 from dataclasses import dataclass
 from typing import Optional
@@ -12,6 +12,7 @@ from bkitevsim.core import (
     BkSysLogicalProcessState,
     Event,
 )
+from scenarios.analytic import INF, TheoryResult, theory
 from scenarios.priority_event_loop import PriorityEventLoop
 
 ARRIVAL = "ARRIVAL"
@@ -22,21 +23,19 @@ EVENT_PRIORITY = {DEPARTURE: 0, ARRIVAL: 1}
 
 BUCKET_COUNT = 1000
 SOURCE_SEED_OFFSET = 1000
-INF = float("inf")
 
-DEMO_ARRIVAL_RATE = 3.5
-DEMO_SERVICE_RATE = 5.0
-DEMO_END_TIME = 1000.0
-DEMO_SEED = 101
-TRACE_FLAG = "--trace"
+DEFAULT_ARRIVAL_RATE = 3.5
+DEFAULT_SERVICE_RATE = 5.0
+DEFAULT_END_TIME = 1000.0
+DEFAULT_SEED = 101
 
 REFERENCE_MODELS = (
-    ("M/M/1", 1, INF, 0.666667, 0.0),
-    ("M/M/2", 2, INF, 0.227920, 0.0),
-    ("M/M/1/10", 1, 10, 0.608529, 0.008645),
-    ("M/M/2/10", 2, 10, 0.227882, 0.000027),
-    ("M/M/2/2", 2, 2, 0.200000, 0.125964),
-    ("M/M/inf", INF, INF, 0.200000, 0.0),
+    ("M/M/1", 1, INF),
+    ("M/M/2", 2, INF),
+    ("M/M/1/10", 1, 10),
+    ("M/M/2/10", 2, 10),
+    ("M/M/2/2", 2, 2),
+    ("M/M/inf", INF, INF),
 )
 
 logger = logging.getLogger("queue_station")
@@ -242,23 +241,71 @@ def run_station(rate: float, config: StationConfig, seed: int, end_time: float,
     return station
 
 
-def print_reference_runs() -> None:
-    print(f"lambda {DEMO_ARRIVAL_RATE}  mu {DEMO_SERVICE_RATE}  "
-          f"T {DEMO_END_TIME:.0f} s  seed {DEMO_SEED}")
-    print(f"{'model':<9} {'R':>7} {'theory':>7} {'Wq':>7} {'L':>7} {'Lq':>7} "
+def model_name(servers: float, capacity: float) -> str:
+    server_text = "inf" if servers == INF else str(int(servers))
+    if capacity == INF:
+        return "M/M/" + server_text
+    return f"M/M/{server_text}/{int(capacity)}"
+
+
+def theory_text(value: Optional[float], width: int, digits: int) -> str:
+    return f"{'-':>{width}}" if value is None else f"{value:{width}.{digits}f}"
+
+
+def print_header(rate: float, service_rate: float, end_time: float, seed: int) -> None:
+    print(f"lambda {rate}  mu {service_rate}  T {end_time:.0f} s  seed {seed}")
+    print(f"{'model':<9} {'R':>7} {'theory':>7} {'Wq':>7} {'theory':>7} {'L':>7} {'Lq':>7} "
           f"{'U':>6} {'X':>6} {'block':>7} {'theory':>7} {'N(T)':>5}")
-    for name, servers, capacity, theory_response, theory_blocking in REFERENCE_MODELS:
-        config = StationConfig(servers=servers, capacity=capacity, service_rate=DEMO_SERVICE_RATE)
-        station = run_station(DEMO_ARRIVAL_RATE, config, DEMO_SEED, DEMO_END_TIME)
-        metrics = station.metrics(DEMO_END_TIME)
-        print(f"{name:<9} {metrics.response:7.3f} {theory_response:7.3f} "
-              f"{metrics.waiting:7.3f} {metrics.in_system:7.3f} {metrics.in_queue:7.3f} "
-              f"{metrics.utilization:6.3f} {metrics.throughput:6.3f} "
-              f"{metrics.blocking:7.4f} {theory_blocking:7.4f} {metrics.unfinished:5d}")
+
+
+def print_row(name: str, metrics: StationMetrics, expected: Optional[TheoryResult]) -> None:
+    print(f"{name:<9} {metrics.response:7.3f} "
+          f"{theory_text(expected and expected.response, 7, 3)} "
+          f"{metrics.waiting:7.3f} {theory_text(expected and expected.waiting, 7, 3)} "
+          f"{metrics.in_system:7.3f} {metrics.in_queue:7.3f} "
+          f"{metrics.utilization:6.3f} {metrics.throughput:6.3f} "
+          f"{metrics.blocking:7.4f} {theory_text(expected and expected.blocking, 7, 4)} "
+          f"{metrics.unfinished:5d}")
+
+
+def run_and_print(rate: float, service_rate: float, servers: float, capacity: float,
+                  end_time: float, seed: int, warmup: float) -> None:
+    config = StationConfig(servers=servers, capacity=capacity, service_rate=service_rate)
+    metrics = run_station(rate, config, seed, end_time, warmup).metrics(end_time)
+    print_row(model_name(servers, capacity), metrics, theory(rate, service_rate, servers, capacity))
+
+
+def parse_arguments() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Simulate one queueing station. Without --servers it runs the six reference models.")
+    parser.add_argument("--servers", type=float, help="number of servers c, or inf")
+    parser.add_argument("--capacity", type=float, default=INF, help="total capacity K, default inf")
+    parser.add_argument("--rate", type=float, default=DEFAULT_ARRIVAL_RATE, help="arrival rate lambda")
+    parser.add_argument("--mu", type=float, default=DEFAULT_SERVICE_RATE, help="service rate per server")
+    parser.add_argument("--time", type=float, default=DEFAULT_END_TIME, help="simulated seconds T")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="random seed")
+    parser.add_argument("--warmup", type=float, default=0.0, help="seconds left out of the measurement")
+    parser.add_argument("--trace", action="store_true", help="print every event to stderr")
+    args = parser.parse_args()
+    if args.servers is not None and args.capacity < args.servers:
+        parser.error("--capacity must be at least --servers")
+    if args.warmup >= args.time:
+        parser.error("--warmup must be shorter than --time")
+    return args
+
+
+def main() -> None:
+    args = parse_arguments()
+    if args.trace:
+        logging.basicConfig(format="%(message)s")
+        logger.setLevel(logging.DEBUG)
+    print_header(args.rate, args.mu, args.time, args.seed)
+    if args.servers is None:
+        for _, servers, capacity in REFERENCE_MODELS:
+            run_and_print(args.rate, args.mu, servers, capacity, args.time, args.seed, args.warmup)
+    else:
+        run_and_print(args.rate, args.mu, args.servers, args.capacity, args.time, args.seed, args.warmup)
 
 
 if __name__ == "__main__":
-    if TRACE_FLAG in sys.argv:
-        logging.basicConfig(format="%(message)s")
-        logger.setLevel(logging.DEBUG)
-    print_reference_runs()
+    main()

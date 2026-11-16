@@ -6,9 +6,9 @@ import statistics
 import sys
 
 from bkitevsim.core import BkSysCoEventLoop, Event
+from scenarios.analytic import INF, theory
 from scenarios.queue_station import (
     ARRIVAL,
-    INF,
     REFERENCE_MODELS,
     Job,
     ScriptedSource,
@@ -33,6 +33,23 @@ STATION_A_ID = 1
 STATION_B_ID = 2
 SECOND_SEED = 202
 SOURCE_SEED = 1101
+TABLE_DIGITS = 1e-6
+
+TABLE_5_1 = {
+    "M/M/1": (0.666667, 0.466667, 3.500000, 0.0),
+    "M/M/2": (0.227920, 0.027920, 3.500000, 0.0),
+    "M/M/1/10": (0.608529, 0.408529, 3.469742, 0.008645),
+    "M/M/2/10": (0.227882, 0.027882, 3.499907, 0.000027),
+    "M/M/2/2": (0.200000, 0.0, 3.059126, 0.125964),
+    "M/M/inf": (0.200000, 0.0, 3.500000, 0.0),
+}
+
+OTHER_LEVELS = (
+    (2.0, 4.0, 4, INF),
+    (4.5, 6.0, 2, 5),
+    (4.5, 4.0, 1, 5),
+    (2.0, 5.0, 4, 4),
+)
 
 
 class CheckedStation(Station):
@@ -201,14 +218,45 @@ def test_late_event_does_not_hide_earlier_events() -> None:
     assert station.busy == 1 and len(station.waiting) == 1
 
 
+def mean_response_interval(rate: float, config: StationConfig) -> tuple:
+    responses = [run_station(rate, config, seed, END_TIME).metrics(END_TIME).response for seed in SEEDS]
+    half_width = T_CRITICAL_9_DOF * statistics.stdev(responses) / math.sqrt(len(responses))
+    return statistics.mean(responses), half_width
+
+
+def test_formulas_match_table_5_1() -> None:
+    for name, servers, capacity in REFERENCE_MODELS:
+        expected = theory(ARRIVAL_RATE, SERVICE_RATE, servers, capacity)
+        computed = (expected.response, expected.waiting, expected.throughput, expected.blocking)
+        assert all(abs(a - b) < TABLE_DIGITS for a, b in zip(computed, TABLE_5_1[name])), name
+
+
+def test_formulas_report_unstable_queue() -> None:
+    assert theory(4.5, 4.0, 1, INF) is None
+    assert theory(10.0, 5.0, 2, INF) is None
+    assert theory(4.5, 4.0, 1, 5) is not None
+
+
+def test_formulas_obey_littles_law() -> None:
+    for rate, service_rate, servers, capacity in OTHER_LEVELS:
+        result = theory(rate, service_rate, servers, capacity)
+        assert abs(result.in_system - result.throughput * result.response) < TOLERANCE
+        assert abs(result.in_queue - result.throughput * result.waiting) < TOLERANCE
+
+
 def test_table_5_1_inside_confidence_interval() -> None:
-    for name, servers, capacity, theory_response, _ in REFERENCE_MODELS:
+    for name, servers, capacity in REFERENCE_MODELS:
         config = StationConfig(servers=servers, capacity=capacity, service_rate=SERVICE_RATE)
-        responses = [run_station(ARRIVAL_RATE, config, seed, END_TIME).metrics(END_TIME).response
-                     for seed in SEEDS]
-        center = statistics.mean(responses)
-        half_width = T_CRITICAL_9_DOF * statistics.stdev(responses) / math.sqrt(len(responses))
-        assert abs(center - theory_response) <= half_width, name
+        center, half_width = mean_response_interval(ARRIVAL_RATE, config)
+        assert abs(center - TABLE_5_1[name][0]) <= half_width, name
+
+
+def test_simulation_matches_formulas_at_other_levels() -> None:
+    for rate, service_rate, servers, capacity in OTHER_LEVELS:
+        config = StationConfig(servers=servers, capacity=capacity, service_rate=service_rate)
+        center, half_width = mean_response_interval(rate, config)
+        expected = theory(rate, service_rate, servers, capacity).response
+        assert abs(center - expected) <= half_width, (rate, service_rate, servers, capacity)
 
 
 def main() -> int:
