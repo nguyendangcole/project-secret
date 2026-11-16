@@ -24,7 +24,7 @@ help:
 	@echo "  app-distributed    - Run distributed sequential dispatcher app"
 	@echo "  app-synchronous    - Run simple synchronous app (no asyncio)"
 	@echo "  run-apps           - Run a specific app (EXAMPLE=module_name)"
-	@echo "  station            - Run the queueing station on the six reference models"
+	@echo "  station            - Run the queueing station (ARGS=\"--servers 2 --capacity 10\")"
 	@echo "  test               - Run the queueing station tests"
 	@echo "  clean              - Clean build artifacts"
 
@@ -58,7 +58,7 @@ run-apps:
 	$(PYTHON) -m $(EXAMPLE)
 
 station:
-	$(PYTHON) -m scenarios.queue_station
+	$(PYTHON) -m scenarios.queue_station $(ARGS)
 
 test:
 	$(PYTHON) -m scenarios.test_queue_station

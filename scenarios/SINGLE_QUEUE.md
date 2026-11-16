@@ -55,14 +55,19 @@ Two kinds of runs:
 
 ## Run
 
+In WSL (Ubuntu), from the repo folder:
+
 ```
-python -m scenarios.queue_station                     # six models, lambda 3.5, mu 5
-python -m scenarios.queue_station --servers 2 --capacity 10 --rate 4.5 --mu 5
-python -m scenarios.queue_station --help
-python -m scenarios.test_queue_station                # 20/20 passed
+make station                                              # six models, lambda 3.5, mu 5
+make station ARGS="--servers 2 --capacity 10 --rate 4.5 --mu 5"
+make station ARGS="--help"
+make test                                                 # 20/20 passed
+make clean                                                # remove __pycache__
 ```
 
-Options: `--servers` (number or `inf`), `--capacity`, `--rate`, `--mu`, `--time`, `--seed`, `--warmup`, `--trace`. On Windows use `python`, not `python3`. In WSL: `make station`, `make test`.
+Options for `ARGS`: `--servers` (number or `inf`), `--capacity`, `--rate`, `--mu`, `--time`, `--seed`, `--warmup`, `--trace`.
+
+Without make (Windows): `python -m scenarios.queue_station [options]` and `python -m scenarios.test_queue_station`. Use `python`, not `python3`.
 
 ## Files
 
@@ -93,9 +98,3 @@ Network: see `test_v8` and `test_v10`.
 - `create_event_loop(T)`, then give station A `next_id=<id of B>`.
 - `job.created` is the arrival time into the system, for end-to-end time.
 - Timeouts: use an event in simulation time, not `wait_for(timeout=...)` (that one counts real seconds). Add the new event type to `EVENT_PRIORITY`.
-
-## Notes
-
-- `bucket_width = T / 1000`, set by `create_event_loop`. Smaller values make the framework process events out of order.
-- The framework's `Simulation` class is not used: it builds its own loop, so the priority rule cannot be added.
-- Questions: ask Thai Khang.
