@@ -24,11 +24,10 @@ STATION_A_ID = 1
 STATION_B_ID = 2
 B_SEED_OFFSET = 500
 SEEDS = range(101, 111)
-T_CRITICAL_9_DOF = 2.262          # 95% CI with 10 replications
+T_CRITICAL_9_DOF = 2.262
 
 BASELINE = dict(rate=DEFAULT_ARRIVAL_RATE, servers_a=2, servers_b=2, capacity_b=10)
 
-# Experiments of the design report: (label, changed parameters)
 EXPERIMENTS = (
     ("baseline", {}),
     ("N1 rate=2.0", dict(rate=2.0)),
@@ -72,7 +71,7 @@ def run_network(rate: float, config_a: StationConfig, config_b: StationConfig, s
 
 def network_metrics(station_a: Station, station_b: Station, end_time: float,
                     warmup: float) -> NetworkMetrics:
-    entered = {visit.job_id: visit.arrived for visit in station_a.visits}   # external arrival time
+    entered = {visit.job_id: visit.arrived for visit in station_a.visits}
     delays = [visit.finished - entered[visit.job_id]
               for visit in station_b.visits if visit.finished >= warmup]
     metrics_a = station_a.metrics(end_time)
