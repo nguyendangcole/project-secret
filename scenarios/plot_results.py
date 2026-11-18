@@ -1,6 +1,6 @@
-"""Essential Phase 2 Visualizations strictly matching Table 1.1 of Phase 1 Design Report.
+"""Draw the four result figures into results/plots/.
 
-Runs simulations directly in-memory and outputs ONLY the 4 core plots:
+The simulations are run again here, then saved as:
   1. fig1_demand_vs_delay.png       (Question 1: S1 M/M/1 Demand vs Delay)
   2. fig2_workers_impact.png        (Question 2: S2 M/M/c Worker scaling)
   3. fig3_capacity_vs_workers.png   (Question 3: S4 M/M/c/K Capacity vs Workers trade-off)
@@ -9,7 +9,6 @@ Runs simulations directly in-memory and outputs ONLY the 4 core plots:
 from __future__ import annotations
 
 import os
-import sys
 from typing import Any, Dict, List
 
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "results")
@@ -54,8 +53,11 @@ def plot_q1_demand_vs_delay(station_data: List[Dict[str, Any]]) -> None:
     wq_curve = lam_dense / (mu * (mu - lam_dense))
     ax.plot(lam_dense, wq_curve, 'r--', label=r'Theory: $W_q = \frac{\lambda}{\mu(\mu - \lambda)}$')
 
-    for x, y in zip(lambdas, wq_sim):
-        ax.annotate(f"{y:.3f}s", (x, y), textcoords="offset points", xytext=(-10, 10), fontweight='bold')
+    # labels sit above the error bar; the last one left of the curve
+    for i, (x, y, ci) in enumerate(zip(lambdas, wq_sim, wq_ci)):
+        last = i == len(lambdas) - 1
+        ax.annotate(f"{y:.3f}s", (x, y + ci), textcoords="offset points",
+                    xytext=(-8 if last else 0, 6), ha='right' if last else 'center', fontweight='bold')
 
     ax.set_xlabel(r"Arrival Rate $\lambda$ (jobs/s)")
     ax.set_ylabel(r"Mean Waiting Time $W_q$ (s)")
@@ -87,13 +89,15 @@ def plot_q2_workers_impact(station_data: List[Dict[str, Any]]) -> None:
 
     for x, y, th in zip(servers, wq_sim, wq_th):
         ax.annotate(f"Sim: {y:.4f}s\nTh: {th:.4f}s", (x, y),
-                    textcoords="offset points", xytext=(12, -5), fontsize=9)
+                    textcoords="offset points", xytext=(10, 4), va="bottom", fontsize=9)
 
     ax.set_xticks(servers)
+    ax.set_xlim(0.7, 5.0)
     ax.set_xlabel("Number of Parallel Workers c")
     ax.set_ylabel(r"Mean Waiting Time $W_q$ (s) [log scale]")
-    ax.set_title("Question 2: Worker Count vs Waiting Time in M/M/c (lambda=3.5, mu=5)")
+    ax.set_title("Question 2: Worker Count vs Waiting Time in M/M/c\n" r"($\lambda$ = 3.5, $\mu$ = 5)")
     ax.set_yscale("log")
+    ax.set_ylim(min(wq_sim + wq_th) * 0.3, max(wq_sim + wq_th) * 4)
     ax.grid(True, which="both")
     ax.legend()
 
@@ -123,9 +127,14 @@ def plot_q3_capacity_vs_workers(station_data: List[Dict[str, Any]]) -> None:
         r_sim = [d["response"]["mean"] for d in group]
         r_ci = [d["response"]["ci_half"] for d in group]
 
-        ax1.errorbar(caps, bp_sim, yerr=bp_ci, fmt='o-', color=colors[c],
-                     capsize=4, label=f'c={c} Sim')
-        ax1.plot(caps, bp_th, '--', color=colors[c], alpha=0.5, label=f'c={c} Theory')
+        # log axis: zero estimates cannot be drawn, lower bars stop above zero
+        shown = [(k, b, e) for k, b, e in zip(caps, bp_sim, bp_ci) if b > 0]
+        if shown:
+            ks, bs, es = zip(*shown)
+            lower = [min(e, 0.9 * b) for b, e in zip(bs, es)]
+            ax1.errorbar(ks, bs, yerr=[lower, es], fmt='o-', color=colors[c],
+                         capsize=4, label=f'c={c} Sim')
+        ax1.plot(caps, bp_th, '--', color=colors[c], alpha=0.8, label=f'c={c} Theory')
 
         ax2.errorbar(caps, r_sim, yerr=r_ci, fmt='s-', color=colors[c],
                      capsize=4, label=f'c={c} Sim')
@@ -134,8 +143,11 @@ def plot_q3_capacity_vs_workers(station_data: List[Dict[str, Any]]) -> None:
     ax1.set_ylabel(r"Blocking Probability $b_P$ [log scale]")
     ax1.set_title("Blocking Rate across (c, K)")
     ax1.set_yscale("log")
+    ax1.set_ylim(1e-5, 0.3)
     ax1.grid(True, which="both")
     ax1.legend(ncol=2, fontsize=8)
+    ax1.text(0.38, 0.02, "runs with no rejection (b = 0) are not drawn", transform=ax1.transAxes,
+             fontsize=7, color='0.35')
 
     ax2.set_xlabel("Total Capacity K")
     ax2.set_ylabel("Mean Response Time R (s)")
@@ -174,18 +186,21 @@ def plot_q4_bottleneck_stress(network_data: List[Dict[str, Any]]) -> None:
     ax1.set_ylabel("Mean Latency R_net (s)")
     ax1.set_title("Latency (Delayed at Stage A)")
     ax1.grid(axis='y')
-    for bar in bars1:
+    # values sit above the error bar caps
+    for bar, ci in zip(bars1, response_ci):
         yval = bar.get_height()
-        ax1.text(bar.get_x() + bar.get_width()/2.0, yval + 0.05, f"{yval:.2f}s", ha='center', va='bottom', fontweight='bold')
+        ax1.text(bar.get_x() + bar.get_width()/2.0, yval + ci + 0.04, f"{yval:.2f}s", ha='center', va='bottom', fontweight='bold')
+    ax1.set_ylim(0, max(r + e for r, e in zip(response, response_ci)) * 1.18)
 
     # 2. Rejection Rate
     bars2 = ax2.bar(labels, rejection, yerr=rejection_ci, capsize=6, color=colors, alpha=0.85, width=0.45)
     ax2.set_ylabel("Network Rejection Rate (%)")
     ax2.set_title("Rejection (Dropped at Stage B)")
     ax2.grid(axis='y')
-    for bar in bars2:
+    for bar, ci in zip(bars2, rejection_ci):
         yval = bar.get_height()
-        ax2.text(bar.get_x() + bar.get_width()/2.0, yval + 0.2, f"{yval:.2f}%", ha='center', va='bottom', fontweight='bold')
+        ax2.text(bar.get_x() + bar.get_width()/2.0, yval + ci + 0.1, f"{yval:.2f}%", ha='center', va='bottom', fontweight='bold')
+    ax2.set_ylim(0, max(r + e for r, e in zip(rejection, rejection_ci)) * 1.18)
 
     # 3. Unfinished
     bars3 = ax3.bar(labels, unfinished, color=colors, alpha=0.85, width=0.45)
@@ -195,8 +210,9 @@ def plot_q4_bottleneck_stress(network_data: List[Dict[str, Any]]) -> None:
     for bar in bars3:
         yval = bar.get_height()
         ax3.text(bar.get_x() + bar.get_width()/2.0, yval + 0.2, f"{yval:.1f}", ha='center', va='bottom', fontweight='bold')
+    ax3.set_ylim(0, max(unfinished) * 1.18)
 
-    fig.suptitle("Question 4: Bottleneck Stress Comparison at High Load (lambda=4.5, mu=5.0)", fontsize=13, y=1.03)
+    fig.suptitle(r"Question 4: Bottleneck Stress Comparison at High Load ($\lambda$ = 4.5, $\mu$ = 5.0)", fontsize=13)
     out = os.path.join(PLOTS_DIR, "fig4_bottleneck_stress.png")
     plt.tight_layout()
     plt.savefig(out, dpi=300)
@@ -206,16 +222,16 @@ def plot_q4_bottleneck_stress(network_data: List[Dict[str, Any]]) -> None:
 
 def main() -> None:
     os.makedirs(PLOTS_DIR, exist_ok=True)
-    print("\nRunning simulations in-memory for the 4 core Phase 2 plots...")
+    print("\nRunning the simulations for the figures...")
     station_data = run_all_single_station_experiments()
     network_data = run_all_network_experiments()
 
-    print(f"\nGenerating 4 essential plots into {PLOTS_DIR}...")
+    print(f"\nSaving figures to {PLOTS_DIR}")
     plot_q1_demand_vs_delay(station_data)
     plot_q2_workers_impact(station_data)
     plot_q3_capacity_vs_workers(station_data)
     plot_q4_bottleneck_stress(network_data)
-    print("\n[OK] 4 essential plots generated directly in-memory!")
+    print("\nDone: 4 figures saved.")
 
 
 if __name__ == "__main__":

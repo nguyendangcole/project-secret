@@ -1,11 +1,7 @@
-"""Comprehensive Experiment Runner for Phase 2.
+"""Run the single-station suites S1-S6 and the network suites (baseline, N1-N5).
 
-Covers:
-  - Single-Station Experiments: S1 through S6 (Table 4.2 in Report)
-  - Two-Station Network Experiments: Baseline and N1 through N5 (Table 4.3 in Report)
-  - Statistical Protocol: 10 independent replications (seeds 101-110),
-    sample mean, sample std, 95% Student-t confidence intervals (t_{9, 0.975} = 2.262),
-    and exact theoretical verification.
+Each setting runs with seeds 101-110. The tables show the mean, the 95% Student-t
+half-width (t = 2.262 for 10 runs) and the value from the formulas.
 """
 from __future__ import annotations
 
@@ -17,9 +13,8 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
-from scenarios.analytic import INF, TheoryResult, theory
+from scenarios.analytic import INF, theory
 from scenarios.queue_network import (
-    BASELINE,
     SEEDS,
     T_CRITICAL_9_DOF,
     NetworkMetrics,
@@ -27,7 +22,6 @@ from scenarios.queue_network import (
     run_network,
 )
 from scenarios.queue_station import (
-    DEFAULT_ARRIVAL_RATE,
     DEFAULT_END_TIME,
     DEFAULT_SERVICE_RATE,
     StationConfig,
