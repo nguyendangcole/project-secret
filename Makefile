@@ -60,8 +60,20 @@ run-apps:
 station:
 	$(PYTHON) -m scenarios.queue_station $(ARGS)
 
+network:
+	$(PYTHON) -m scenarios.queue_network $(ARGS)
+
 test:
 	$(PYTHON) -m scenarios.test_queue_station
+
+test-network:
+	$(PYTHON) -m scenarios.test_queue_network
+
+experiments:
+	$(PYTHON) -m scenarios.experiments_runner
+
+plots:
+	$(PYTHON) -m scenarios.plot_results
 
 # Clean build artifacts
 clean:
